@@ -13,7 +13,15 @@ static EFI_STATUS EFIAPI handle(EFI_HANDLE h, EFI_GUID *g, VOID **p){
     *p=g==&loaded?(VOID*)&img:(VOID*)&dp;
     return 0;
 }
-static EFI_STATUS EFIAPI locate(EFI_GUID *g,VOID *r,VOID **p){*p=&util;return 0;}
+#include "build/firmware.inc"
+static EFI_STATUS EFIAPI gettable(UINTN i,EFI_ACPI_SDT_HEADER **t,EFI_ACPI_TABLE_VERSION *v,UINTN *k){
+    UINT8 *list[]={tAPIC,tFACP,tGTDT,tDSDT};
+    if(i>=4)return EFI_NOT_FOUND;
+    *t=(EFI_ACPI_SDT_HEADER *)list[i];
+    return EFI_SUCCESS;
+}
+static EFI_ACPI_SDT_PROTOCOL sdt={.GetAcpiTable=gettable};
+static EFI_STATUS EFIAPI locate(EFI_GUID *g,VOID *r,VOID **p){*p=g==&sdtGuid?(VOID*)&sdt:(VOID*)&util;return 0;}
 static EFI_DEVICE_PATH_PROTOCOL *EFIAPI append(const EFI_DEVICE_PATH_PROTOCOL *p,const EFI_DEVICE_PATH_PROTOCOL *n){
     return p==&dp && n->Length[0]==sizeof(file) ? &dp : NULL;
 }
@@ -43,6 +51,14 @@ int main(void){
     util.AppendDeviceNode=append;
     if(entry(&s,&s)!=EFI_NOT_FOUND)return 3;
     s.NumberOfTableEntries=1;
+    if(entry(&s,&s)!=EFI_COMPROMISED_DATA)return 8;
+    for(unsigned j=0;j<8;j++){
+        tFACP[140+j]=(UINTN)tDSDT>>(8*j);
+        tFACP[9]-=tFACP[140+j];
+    }
+    tAPIC[9]^=1;
+    if(entry(&s,&s)!=EFI_CRC_ERROR)return 9;
+    tAPIC[9]^=1;
     result=EFI_SECURITY_VIOLATION;
     if(entry(&s,&s)!=result || starts)return 4;
     EFI_SIMPLE_TEXT_INPUT_PROTOCOL in={.ReadKeyStroke=readkey};

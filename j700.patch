@@ -1,0 +1,22 @@
+--- a/src/main.c
++++ b/src/main.c
+@@ -139,6 +139,8 @@
+     uartproxy_run(NULL);
+ }
+ 
++#include "j700.h"
++
+ void m1n1_main(void)
+ {
+     printf("\n\nm1n1 %s\n", m1n1_version);
+@@ -147,6 +149,10 @@
+ 
+     printf("Running in EL%lu\n\n", mrs(CurrentEL) >> 2);
+ 
++    int status=neo_j700();
++    printf("WN15 stop=%d (diagnostic only)\n",status);
++    for (;;) asm volatile("wfe");
++
+     firmware_init();
+ 
+     heapblock_init();

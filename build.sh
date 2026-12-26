@@ -26,9 +26,14 @@ rustup component add llvm-tools
 obj="$(rustc --print sysroot)/lib/rustlib/aarch64-apple-darwin/bin/llvm-objcopy"
 zig=$PWD/zig/ziglang/zig
 cd m1n1_windows
-git apply -R --check "$project/neo.patch" 2>/dev/null || git apply "$project/neo.patch"
+if ! git apply -R --check "$project/j700.patch" 2>/dev/null; then
+    git apply -R --check "$project/neo.patch" 2>/dev/null || git apply "$project/neo.patch"
+    git apply "$project/j700.patch"
+fi
+cp "$project/aic3.h" "$project/j700.h" src/
 cp ../m1n1/src/mcc.c src/
 cp "$project/route.h" src/
+git apply -R --check "$project/no-payload.patch" 2>/dev/null || git apply "$project/no-payload.patch"
 make -j6 TOOLCHAIN=/usr/bin/ LLDDIR=/usr/bin/ LD="$zig ld.lld" OBJCOPY="$obj" EXTRA_CFLAGS="-DTARGET=T8140 -DT6032=0x6032"
 cp build/m1n1.macho "$project/build/"
 cd "$project"
@@ -45,8 +50,11 @@ inc=$PWD/edk2/MdePkg/Include
 cd "$project"
 clang -target aarch64-pc-windows-msvc -ffreestanding -fshort-wchar -fno-stack-protector -O2 -I"$inc" -I"$inc/AArch64" -c loader.c -o build/loader.obj
 "$zig" lld-link /machine:arm64 /subsystem:efi_application /entry:entry /nodefaultlib /timestamp:0 /out:build/WinNeo.efi build/loader.obj
+python3 tables.py
 clang -fshort-wchar -I"$inc" -I"$inc/AArch64" test.c -o build/test
 build/test
-python3 tables.py
 file build/m1n1.macho build/WinNeo.efi
-shasum -a 256 build/{m1n1.macho,WinNeo.efi,APIC.bin,GTDT.bin} >build/SHA256SUMS
+clang -target aarch64-pc-windows-msvc -ffreestanding -fshort-wchar -fno-stack-protector -O2 -I"$inc" -I"$inc/AArch64" -c firmware.c -o build/WinNeoAcpi.obj
+clang -fshort-wchar -I"$inc" -I"$inc/AArch64" firmware_test.c -o build/firmware_test
+build/firmware_test
+shasum -a 256 build/{m1n1.macho,WinNeo.efi,APIC.bin,GTDT.bin,FACP.bin,DSDT.aml,WinNeoAcpi.obj} >build/SHA256SUMS

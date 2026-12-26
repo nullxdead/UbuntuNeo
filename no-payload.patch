@@ -1,0 +1,11 @@
+--- a/m1n1.ld
++++ b/m1n1.ld
+@@ -111,7 +111,7 @@
+         QUAD(_end + _va_off); /* vmaddr */
+         QUAD(_max_payload_size); /* vmsize */
+         QUAD(_file_end - _base); /* fileoff */
+-        QUAD(_max_payload_size); /* filesize */
++        QUAD(0); /* filesize */
+         LONG(PROT_READ | PROT_WRITE); /* maxprot */
+         LONG(PROT_READ | PROT_WRITE); /* initprot */
+         LONG(0); /* nsects */

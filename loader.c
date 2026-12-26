@@ -3,6 +3,7 @@
 #include <Protocol/DevicePathUtilities.h>
 #include <Protocol/DevicePath.h>
 #include <Guid/Acpi.h>
+#include "audit.h"
 
 static EFI_GUID loaded = EFI_LOADED_IMAGE_PROTOCOL_GUID;
 static EFI_GUID path = EFI_DEVICE_PATH_PROTOCOL_GUID;
@@ -65,6 +66,9 @@ EFI_STATUS EFIAPI entry(EFI_HANDLE self, EFI_SYSTEM_TABLE *s) {
         return EFI_NOT_FOUND;
     }
 #define STEP(label,call) do {rc=(call); logcode(s,L##label,rc); if(EFI_ERROR(rc)) return rc;} while(0)
+    EFI_ACPI_SDT_PROTOCOL *sdt;
+    STEP("U01a ACPI SDT ",b->LocateProtocol(&sdtGuid,NULL,(VOID**)&sdt));
+    STEP("U01b MADT GTDT FADT DSDT ",audit(sdt));
     STEP("U02 LoadedImage ",b->HandleProtocol(self,&loaded,(VOID**)&image));
     STEP("U03 DevicePath ",b->HandleProtocol(image->DeviceHandle,&path,(VOID**)&dev));
     STEP("U04 Utilities ",b->LocateProtocol(&utils,NULL,(VOID**)&u));
