@@ -25,6 +25,24 @@ static bool neo_cap(u32 offset,u32 *out)
     return true;
 }
 
+#include "j700_ans.h"
+static int neo_ans_map(struct wn_ans_hw *hw)
+{
+    int p[8]={0},q[8]={0};
+    int n=adt_path_offset_trace(adt,"/arm-io/ans",p);
+    int m=adt_path_offset_trace(adt,"/arm-io/sart-ans",q);
+    if(n<0 || m<0 || !adt_get_property(adt,n,"nvme-secure-bar") ||
+       !neo_prop(m,"sart-version",4,3)) return -1;
+    u32 len=0;
+    const u32 *irq=adt_getprop(adt,n,"interrupts",&len);
+    if(!irq || len!=20)return -1;
+    u64 a,b,c,d,e,f;
+    if(adt_get_reg(adt,p,"reg",3,&a,&b) || adt_get_reg(adt,p,"reg",9,&c,&d) ||
+       adt_get_reg(adt,q,"reg",0,&e,&f))return -1;
+    *hw=(struct wn_ans_hw){{a,b},{c,d},{e,f},irq[4],3,1};
+    printf("WANS reg3=%lx+%lx reg9=%lx+%lx sart=%lx+%lx irq=%u lsq=%d\n",a,b,c,d,e,f,irq[4],wn_ans_lsq(hw));
+    return wn_ans_j700(hw)?0:-1;
+}
 static int neo_j700(void)
 {
     int path[8]={0};
@@ -41,6 +59,8 @@ static int neo_j700(void)
         !neo_prop(n,"intmaskset-stride",4,0x4a00) ||
         !neo_prop(n,"intmaskclear-stride",4,0x4a00)) return 10;
     printf("WN10 AIC3 base=%lx size=%lx\n",addr,size);
+    struct wn_ans_hw ans;
+    if(neo_ans_map(&ans))printf("WANS map mismatch, storage disabled\n");
     u64 phys=cur_boot_args.phys_base, bytes=cur_boot_args.mem_size;
     u64 mm=mrs(ID_AA64MMFR0_EL1),pfr=mrs(ID_AA64PFR0_EL1);
     printf("WN11 RAM=%lx bytes=%lx MMFR0=%lx PFR0=%lx MPIDR=%lx\n",

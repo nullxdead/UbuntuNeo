@@ -30,7 +30,8 @@ if ! git apply -R --check "$project/j700.patch" 2>/dev/null; then
     git apply -R --check "$project/neo.patch" 2>/dev/null || git apply "$project/neo.patch"
     git apply "$project/j700.patch"
 fi
-cp "$project/aic3.h" "$project/j700.h" src/
+git apply -R --check "$project/drivers/ans/m1n1.patch" 2>/dev/null || git apply "$project/drivers/ans/m1n1.patch"
+cp "$project/drivers/ans/readback.h" "$project/drivers/ans/j700_ans.h" "$project/aic3.h" "$project/j700.h" src/
 cp ../m1n1/src/mcc.c src/
 cp "$project/route.h" src/
 git apply -R --check "$project/no-payload.patch" 2>/dev/null || git apply "$project/no-payload.patch"
@@ -97,3 +98,6 @@ if [ -n "${WINNEO_IMG:-}" ]; then build/disk-test "$WINNEO_IMG"; fi
 
 clang -O2 -Wall -Werror irq_test.c -o build/irq-test
 build/irq-test
+
+clang -std=c11 -Wall -Werror drivers/ans/readback_test.c -o build/readback-test
+build/readback-test

@@ -57,6 +57,13 @@ int main(int argc,const char **argv){ @autoreleasepool {
         NSString *status=buildRam(@(argv[2]),@(argv[3]),base,src,!strcmp(argv[1],"--raw"));
         puts(status.UTF8String);return ![status hasPrefix:@"OK"];
     }
+    if(argc==2 && !strcmp(argv[1],"--ans")){
+        struct wn_ans_hw h={0};
+        if(!ansProfile(&h))return 1;
+        printf("ANS3=%llx+%llx ANS9=%llx+%llx SARTv%u=%llx+%llx IRQ=%u LSQ-fits=%d\n",
+            h.nvmmu.base,h.nvmmu.size,h.nvme.base,h.nvme.size,h.sart_version,h.sart.base,h.sart.size,h.irq,wn_ans_lsq(&h));
+        return 0;
+    }
     if(argc==2 && !strcmp(argv[1],"--plan")){puts(migrationPlan().UTF8String);return 0;}
     if(argc==2 && !strcmp(argv[1],"--hardware")){puts(hardware().UTF8String);return 0;}
     if(argc==3 && !strcmp(argv[1],"--report")){puts(report(@(argv[2])).UTF8String);return 0;}
@@ -68,7 +75,7 @@ int main(int argc,const char **argv){ @autoreleasepool {
     if(argc==3&&!strcmp(argv[1],"--check-image"))return !checkKit(argv[2]);
 #ifndef main
     extern void startWizard(void);
-    if(argc==1||(argc==2&&!strcmp(argv[1],"--auto"))){startWizard();return 0;}
+    if(argc==1||(argc==3&&!strcmp(argv[1],"--watch-iso"))||(argc==2&&(!strcmp(argv[1],"--auto")||!strcmp(argv[1],"--iso-link-test")))){startWizard();return 0;}
 #endif
     [NSApplication sharedApplication];
     [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
@@ -83,7 +90,7 @@ int main(int argc,const char **argv){ @autoreleasepool {
         [profile writeToURL:[logs URLByAppendingPathComponent:@"hardware.txt"] atomically:YES encoding:NSUTF8StringEncoding error:&err];
     a.informativeText=[profile stringByAppendingString:saved?@"\n\nДля RAM EFI выберите отдельную папку media и каталог сохранения. В образ войдёт всё содержимое media. Нужна совместимая UEFI. Перезагрузки нет.":err.localizedDescription];
     NSPopUpButton *ops=[[NSPopUpButton alloc] initWithFrame:NSMakeRect(0,0,390,32) pullsDown:NO];
-    [ops addItemsWithTitles:@[@"Подготовить тест USB…",@"Прочитать журнал…",@"Удалить тест с USB…",@"Папка WinPE…",@"Замена Aurora · проверка…",@"Тест внешнего FAT…",@"WinPE на внешний USB…",@"Собрать WinPE в RAM EFI…",@"Образ FAT32 для U-Boot…"]];
+    [ops addItemsWithTitles:@[@"Подготовить тест USB…",@"Прочитать журнал…",@"Удалить тест с USB…",@"Папка WinPE…",@"Проверка SSD…",@"Тест внешнего FAT…",@"WinPE на внешний USB…",@"Собрать WinPE в RAM EFI…",@"Образ FAT32 для U-Boot…"]];
     [ops selectItemAtIndex:7];
     a.accessoryView=ops;
     [a addButtonWithTitle:@"Далее"];
@@ -92,11 +99,9 @@ int main(int argc,const char **argv){ @autoreleasepool {
     NSInteger action=ops.indexOfSelectedItem;
     if(action==4){
         NSAlert *plan=[NSAlert new];
-        plan.messageText=@"Aurora → Windows 11 ARM64";
+        plan.messageText=@"Разметка внутреннего SSD";
         plan.informativeText=migrationPlan();
         [plan addButtonWithTitle:@"Закрыть"];
-        NSButton *install=[plan addButtonWithTitle:@"Заменить Aurora"];
-        install.enabled=NO;
         [plan runModal];
         return 0;
     }

@@ -18,7 +18,7 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 PLIST
 clang -arch arm64 -mmacosx-version-min=13.0 -fobjc-arc -c installer/main.m -o build/gui.o
 python3 -c 'import hashlib,json,pathlib;print(json.dumps({p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in map(pathlib.Path,["build/WinNeoLite.efi","build/WinNeoDisk.efi"])}))' > "$app/Contents/Resources/hashes.json"
-swiftc -target arm64-apple-macosx13.0 -parse-as-library installer/Wizard.swift build/gui.o -framework IOKit -o "$app/Contents/MacOS/WinNeo"
+swiftc -target arm64-apple-macosx13.0 -parse-as-library installer/Wizard.swift installer/ISO.swift build/gui.o -framework IOKit -o "$app/Contents/MacOS/WinNeo"
 codesign --force --sign - "$app"
 codesign --verify --strict "$app"
 ditto -c -k --keepParent "$app" build/WinNeo-Installer-macOS-arm64.zip

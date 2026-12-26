@@ -1,0 +1,48 @@
+--- a/src/nvme.c
++++ b/src/nvme.c
+@@ -4,6 +4,7 @@
+ #include "assert.h"
+ #include "malloc.h"
+ #include "nvme.h"
++#include "readback.h"
+ #include "pmgr.h"
+ #include "rtkit.h"
+ #include "sart.h"
+@@ -337,6 +338,15 @@
+         nvme_base = nvmmu_base;
+     }
+ 
++    if (chip_id == T8140) {
++        u64 addr, size;
++        if (nvme_type != NVME_T8132 ||
++            adt_get_reg(adt, adt_path, "reg", 9, &addr, &size) ||
++            addr != nvme_base || size < NVME_DB_LINEAR_IOSQ + 4) {
++            printf("WANS stopping before RTKit: LSQ outside secure BAR\n");
++            return false;
++        }
++    }
+     u32 cg;
+     if (ADT_GETPROP(adt, node, "clock-gates", &cg) < 0) {
+         printf("nvme: clock-gates not set\n");
+@@ -586,3 +596,21 @@
+ 
+     return nvme_exec_command(&ioq, &cmd, NULL);
+ }
++
++/* Exclusive pre-OS test only. Never called from the normal boot path. */
++static int wn_start(void) {return !nvme_initialized && nvme_init();}
++static int wn_identify(u32 nsid, void *page)
++{
++    struct nvme_command cmd;
++    memset(&cmd, 0, sizeof(cmd));
++    cmd.opcode = 6;
++    cmd.nsid = nsid;
++    cmd.prp1 = (u64)page;
++    return nvme_exec_command(&adminq, &cmd, NULL);
++}
++static int wn_read(u32 nsid, u64 lba, void *page) {return nvme_read(nsid,lba,page);}
++int wn_j700_readback(const struct wn_ans_hw *hw, u8 *a, u8 *b)
++{
++    const struct wn_transport io = {wn_start, wn_identify, wn_read};
++    return wn_start_j700(hw, &io, a, b);
++}

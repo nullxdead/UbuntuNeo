@@ -57,13 +57,26 @@ enum Kit {
         return folder
     }
 }
+class DiskState: ObservableObject {
+    @Published var text="Проверяем разметку…"
+    func update() async {
+        text=await Task.detached {
+            guard let p=diskSummary() else{return "Разметка недоступна"}
+            defer {free(p)}
+            return String(cString:p)
+        }.value
+    }
+}
 class Model: ObservableObject {
     @Published var busy=false
     @Published var folder:URL?
     @Published var problem:String?
     @Published var source:URL?
  }
+@_silgen_name("diskSummary") func diskSummary()->UnsafeMutablePointer<CChar>?
 struct Wizard: View {
+    @StateObject private var iso=ISOJob()
+    @StateObject private var disk=DiskState()
     @StateObject private var model=Model()
     func prepare(){
         model.busy=true;model.problem=nil
@@ -89,9 +102,21 @@ struct Wizard: View {
             Label("WinNeo",systemImage:"square.grid.2x2.fill").font(.headline).foregroundStyle(.blue)
             Text(model.folder == nil ? "Подготовка Windows 11" : "Файлы готовы к проверке").font(.system(size:29,weight:.semibold))
             Text("Экспериментальная версия для MacBook Neo. Разделы диска и запуск macOS останутся без изменений.").fixedSize(horizontal:false,vertical:true)
+            HStack {
+                VStack(alignment:.leading,spacing:5){
+                    Text("Windows 11 ARM64 · 26H2").font(.headline)
+                    Text(iso.status.isEmpty ? "Русский · 8,49 ГБ · ISO Microsoft" : iso.status).fixedSize(horizontal:false,vertical:true)
+                    if let fraction=iso.progress { ProgressView(value:fraction).frame(maxWidth:320) }
+                    Link("Сайт Microsoft",destination:MicrosoftISO.page)
+                }
+                Spacer()
+                if iso.active {ProgressView().controlSize(.small);Button(CommandLine.arguments.contains("--watch-iso") ? "Скрыть" : "Отменить"){iso.cancel()}}
+                else if let url=iso.result {Button("Показать ISO"){NSWorkspace.shared.activateFileViewerSelecting([url])}}
+                else {Button("Скачать ISO"){iso.begin()}.buttonStyle(.borderedProminent)}
+            }.padding(16).background(.regularMaterial,in:RoundedRectangle(cornerRadius:13))
             row("laptopcomputer","Проверка Mac",model.folder == nil ? "Определим модель и совместимость оборудования." : "MacBook Neo распознан.",model.folder != nil)
             row("arrow.down.circle","Среда запуска",model.folder != nil ? "Образ Windows PE и два компонента WinNeo проверены." : model.source?.lastPathComponent ?? "Найдём Windows PE рядом с приложением. При необходимости скачаем компоненты WinNeo с GitHub.",model.folder != nil)
-            row("lock","Установка на диск недоступна","Сначала нужно подтвердить запуск Windows PE на этом Mac, работу SSD и возможность восстановления.")
+            row("lock","Установка на диск недоступна",disk.text).task {await disk.update()}
             if let issue=model.problem {Text(issue).foregroundStyle(.red).fixedSize(horizontal:false,vertical:true).textSelection(.enabled)}
             HStack {
                 if model.busy { ProgressView().controlSize(.small);Text("Подготовка файлов…") }
@@ -104,10 +129,23 @@ struct Wizard: View {
                     }
                 }
             }.controlSize(.large)
-        }.padding(32).frame(width:610).background(LinearGradient(colors:[.blue.opacity(0.14),.cyan.opacity(0.04),.purple.opacity(0.08)],startPoint:.topLeading,endPoint:.bottomTrailing))
+        }.onAppear {
+            if CommandLine.arguments.count==3 && CommandLine.arguments[1]=="--watch-iso" {
+                iso.begin(browserFile:URL(fileURLWithPath:CommandLine.arguments[2]))
+            }
+        }.padding(27).frame(width:620).background(LinearGradient(colors:[.blue.opacity(0.14),.cyan.opacity(0.04),.purple.opacity(0.08)],startPoint:.topLeading,endPoint:.bottomTrailing))
     }
 }
 @MainActor @_cdecl("startWizard") public func startWizard(){
+    if CommandLine.arguments.contains("--iso-link-test") {
+        _ = NSApplication.shared
+        Task {
+            do {print(try await ISOJob().request().lastPathComponent);exit(0)}
+            catch {print(error.localizedDescription);exit(1)}
+        }
+        NSApp.run()
+        return
+    }
     if CommandLine.arguments.contains("--auto") {
         Task {
             do { print(try await Kit.prepare(nil).path); exit(0) }
