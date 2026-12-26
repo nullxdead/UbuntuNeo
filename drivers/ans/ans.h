@@ -23,3 +23,6 @@ int ans_submit_read(AnsQueue *,AnsRequest *,const AnsNamespace *,uint32_t nsid,
                     uint64_t lba,uint32_t count,uint64_t dma,uint32_t capacity);
 int ans_consume(AnsQueue *,const uint8_t cqe[16],uint8_t *tag,uint16_t *status);
 int ans_retire(AnsQueue *,uint8_t tag);
+typedef struct { uint64_t lba; uint32_t remaining,blockBytes; } AnsReadPlan;
+int ans_scsi_read(AnsReadPlan *,const AnsNamespace *,const uint8_t *,unsigned,uint32_t);
+int ans_next_page(AnsReadPlan *,uint64_t *,uint32_t *);

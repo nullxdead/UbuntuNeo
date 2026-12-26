@@ -85,3 +85,15 @@ build/ram-test
 shasum -a 256 build/RamBase.efi >>build/SHA256SUMS
 clang -fshort-wchar -I"$inc" -I"$inc/AArch64" media_test.c -o build/media-test
 if [ -n "${WINNEO_MEDIA:-}" ]; then build/media-test "$WINNEO_MEDIA"; fi
+clang -target aarch64-pc-windows-msvc -ffreestanding -fshort-wchar -fno-stack-protector -O2 -I"$inc" -I"$inc/AArch64" -c drivers/ram/disk.c -o build/disk.obj
+"$zig" lld-link /machine:arm64 /subsystem:efi_boot_service_driver /entry:entry /nodefaultlib /timestamp:0 /out:build/WinNeoDisk.efi build/disk.obj
+clang -DWINNEO_RAM -DWINNEO_SPLIT -target aarch64-pc-windows-msvc -ffreestanding -fshort-wchar -fno-stack-protector -O2 -I"$inc" -I"$inc/AArch64" -c loader.c -o build/lite.obj
+"$zig" lld-link /machine:arm64 /subsystem:efi_application /entry:entry /nodefaultlib /timestamp:0 /out:build/WinNeoLite.efi build/lite.obj
+shasum -a 256 build/WinNeo{Lite,Disk}.efi >>build/SHA256SUMS
+clang -O2 drivers/ram/test.c -o build/fat-check
+build/fat-check
+clang -fshort-wchar -I"$inc" -I"$inc/AArch64" drivers/ram/efi_test.c -o build/disk-test
+if [ -n "${WINNEO_IMG:-}" ]; then build/disk-test "$WINNEO_IMG"; fi
+
+clang -O2 -Wall -Werror irq_test.c -o build/irq-test
+build/irq-test

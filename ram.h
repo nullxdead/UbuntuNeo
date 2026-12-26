@@ -6,6 +6,9 @@ static EFI_GUID blockGuid=EFI_BLOCK_IO_PROTOCOL_GUID;
 static EFI_HANDLE ramVolume;
 static EFI_STATUS run(EFI_HANDLE,EFI_SYSTEM_TABLE *);
 
+#ifdef WINNEO_SPLIT
+#include "compact.h"
+#endif
 /* Parse the loaded PE, whose RVAs are no longer file offsets. */
 static EFI_STATUS payload(EFI_LOADED_IMAGE_PROTOCOL *image,UINT8 **out,UINTN *length){
     UINT8 *p=image->ImageBase;
@@ -43,11 +46,24 @@ static EFI_STATUS ram_start(EFI_HANDLE self,EFI_SYSTEM_TABLE *s){
     EFI_STATUS rc;
 #define TRY_R(msg,call) do {rc=(call);logcode(s,L##msg,rc);if(EFI_ERROR(rc))return rc;}while(0)
     TRY_R("R01 image ",b->HandleProtocol(self,&loaded,(VOID**)&img));
+    EFI_HANDLE driver=NULL;
+#ifdef WINNEO_SPLIT
+    TRY_R("L01 WinNeo.img ",read_disk(b,img->DeviceHandle,&addr,&bytes));
+    UINTN pages=EFI_SIZE_TO_PAGES(bytes);
+    rc=b->LocateProtocol(&ramGuid,NULL,(VOID**)&ram);
+    logcode(s,L"L02 firmware RAM disk ",rc);
+    if(rc==EFI_NOT_FOUND||rc==EFI_UNSUPPORTED){
+        rc=private_driver(b,self,img->DeviceHandle,&driver,&ram);
+        logcode(s,L"L03 WinNeoDisk ",rc);
+    }
+    if(EFI_ERROR(rc))goto cleanup;
+#else
     TRY_R("R02 FAT32 ",payload(img,&p,&bytes));
     TRY_R("R03 RAM disk protocol ",b->LocateProtocol(&ramGuid,NULL,(VOID**)&ram));
     UINTN pages=EFI_SIZE_TO_PAGES(bytes);
     TRY_R("R04 RAM pages ",b->AllocatePages(AllocateAnyPages,EfiBootServicesData,pages,&addr));
     b->CopyMem((VOID*)(UINTN)addr,p,bytes);
+#endif
     rc=ram->Register(addr,bytes,&diskType,NULL,&dp);
     logcode(s,L"R05 register ",rc);
     if(!EFI_ERROR(rc)){
@@ -56,7 +72,7 @@ static EFI_STATUS ram_start(EFI_HANDLE self,EFI_SYSTEM_TABLE *s){
         EFI_HANDLE block=NULL;
         rc=b->LocateDevicePath(&blockGuid,&cursor,&block);
         if(!EFI_ERROR(rc) && cursor->Type==END_DEVICE_PATH_TYPE){
-            b->ConnectController(block,NULL,NULL,TRUE);
+            if(!driver)b->ConnectController(block,NULL,NULL,TRUE);
             cursor=dp;
             rc=b->LocateDevicePath(&fsGuid,&cursor,&ramVolume);
             if(!EFI_ERROR(rc) && (cursor->Type!=END_DEVICE_PATH_TYPE||ramVolume!=block))
@@ -72,6 +88,8 @@ static EFI_STATUS ram_start(EFI_HANDLE self,EFI_SYSTEM_TABLE *s){
         logcode(s,L"R07 detach ",drop);
         if(EFI_ERROR(drop))return drop;
     }
+cleanup:
+    if(driver)logcode(s,L"L04 unload ",b->UnloadImage(driver));
     EFI_STATUS freed=b->FreePages(addr,pages);
     return EFI_ERROR(freed)?freed:rc;
 }

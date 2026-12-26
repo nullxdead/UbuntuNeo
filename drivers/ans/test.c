@@ -51,4 +51,19 @@ int main(void){
     assert(ans_consume(&q,cq,&tag,&status)==ANS_DEVICE_ERROR);
     assert(!q.head && !q.phase && status==2);
     assert(ans_consume(&q,cq,&tag,&status)==ANS_PENDING);
+
+    AnsReadPlan plan;
+    AnsNamespace dev={1ULL<<34,512};
+    uint8_t ten[10]={0x28,0,0,0,1,0,0,0,9},sixteen[16]={0x88,0,0,0,0,1,0,0,0,0,0,0,0,1};
+    uint64_t start;uint32_t blocks;
+    assert(!ans_scsi_read(&plan,&dev,ten,10,4608));
+    assert(!ans_next_page(&plan,&start,&blocks)&&start==256&&blocks==8);
+    assert(!ans_next_page(&plan,&start,&blocks)&&start==264&&blocks==1);
+    assert(ans_next_page(&plan,&start,&blocks)==ANS_INVALID);
+    assert(!ans_scsi_read(&plan,&dev,sixteen,16,512)&&plan.lba==(1ULL<<32));
+    assert(ans_scsi_read(&plan,&dev,sixteen,16,0)==ANS_INVALID);
+    dev.blocks=264;
+    assert(ans_scsi_read(&plan,&dev,ten,10,4608)==ANS_INVALID);
+    ten[0]=0x2a;
+    assert(ans_scsi_read(&plan,&dev,ten,10,4608)==ANS_INVALID);
 }

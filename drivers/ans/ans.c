@@ -96,3 +96,23 @@ int ans_retire(AnsQueue *q,uint8_t tag){
     q->retiring&=~(1ULL<<tag);
     return ANS_OK;
 }
+
+/* READ(10)/READ(16), no FUA, protection or linked commands. */
+int ans_scsi_read(AnsReadPlan *p,const AnsNamespace *ns,const uint8_t *c,unsigned n,uint32_t bytes){
+    if(!p||!ns||!c||(ns->blockBytes!=512&&ns->blockBytes!=4096)||
+       !((n==10&&c[0]==0x28)||(n==16&&c[0]==0x88))||c[1]||c[n-1]||c[n==10?6:14])
+        return ANS_INVALID;
+    uint64_t lba=0,count=0;
+    for(unsigned i=2;i<(n==10?6:10);i++)lba=lba*256+c[i];
+    for(unsigned i=n==10?7:10;i<(n==10?9:14);i++)count=count*256+c[i];
+    if(lba>=ns->blocks||count>ns->blocks-lba||count*ns->blockBytes!=bytes)return ANS_INVALID;
+    *p=(AnsReadPlan){lba,(uint32_t)count,ns->blockBytes};
+    return ANS_OK;
+}
+int ans_next_page(AnsReadPlan *p,uint64_t *lba,uint32_t *count){
+    if(!p||!lba||!count||!p->remaining||(p->blockBytes!=512&&p->blockBytes!=4096))return ANS_INVALID;
+    unsigned max=4096/p->blockBytes;
+    *count=p->remaining<max?p->remaining:max;
+    *lba=p->lba;p->lba+=*count;p->remaining-=*count;
+    return ANS_OK;
+}

@@ -32,3 +32,31 @@ static inline int neo_mask_plan(const struct neo_layout *l,unsigned spi,
     *bit=1U<<(line&31);
     return 0;
 }
+
+/* One level-triggered console interrupt. The caller serializes each transition.
+ * The event is supplied by the owner of IACK. No implicit read or unmask. */
+struct neo_irq { unsigned pending, active; };
+static inline int neo_event(struct neo_irq *q,const struct neo_layout *l,unsigned event)
+{
+    int id=neo_spi(event>>24,(event>>16)&255,event&65535);
+    if(id<0 || (event&65535)>=l->count || l->count>l->limit)return -1;
+    q->pending=(unsigned)id;
+    return id;
+}
+/* GICv3 Group 1. 1023 means no eligible interrupt. */
+static inline unsigned neo_ack(struct neo_irq *q,unsigned enabled,unsigned priority,unsigned pmr)
+{
+    if(!enabled || q->active || !q->pending || pmr>255 || priority>=pmr)return 1023;
+    q->active=q->pending;
+    q->pending=0;
+    return q->active;
+}
+/* Call on deactivation (DIR in split EOI mode), not priority drop. */
+static inline int neo_deactivate(struct neo_irq *q,const struct neo_layout *l,unsigned intid,
+                                 unsigned *offset,unsigned *bit)
+{
+    if(!intid || intid!=q->active)return -1;
+    if(!q->pending && neo_mask_plan(l,intid,0,offset,bit))return -1;
+    q->active=0;
+    return q->pending?0:1; /* 1: unmask plan valid */
+}

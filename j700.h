@@ -47,6 +47,17 @@ static int neo_j700(void)
            phys,bytes,mm,pfr,mrs(MPIDR_EL1));
     if (!neo_memory(phys,bytes) || (mm&15)<3 || (mm&15)>6) return 11;
     if (!in_el2()) return 16;
+    unsigned gic=(pfr>>24)&15;
+    if ((gic==1 || gic==3) && exc_guard==GUARD_OFF) {
+        int before=exc_count;
+        u64 vtr;
+        exc_guard=GUARD_SKIP;
+        asm volatile("mrs %0, ICH_VTR_EL2" : "=r"(vtr) :: "memory");
+        exc_guard=GUARD_OFF;
+        if (before==exc_count)
+            printf("WGIC VTR=%lx LRs=%u PRIbits=%u\n",vtr,(unsigned)(vtr&31)+1,(unsigned)((vtr>>29)&7)+1);
+        else printf("WGIC VTR trapped\n");
+    } else printf("WGIC skipped GIC=%u\n",gic);
     u64 freq=mrs(CNTFRQ_EL0), first=mrs(CNTPCT_EL0);
     for (unsigned i=0;i<1024;i++) asm volatile("nop");
     asm volatile("isb" ::: "memory");
