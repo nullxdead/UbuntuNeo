@@ -31,3 +31,22 @@ cp ../m1n1/src/mcc.c src/
 cp "$project/route.h" src/
 make -j6 TOOLCHAIN=/usr/bin/ LLDDIR=/usr/bin/ LD="$zig ld.lld" OBJCOPY="$obj" EXTRA_CFLAGS="-DTARGET=T8140 -DT6032=0x6032"
 cp build/m1n1.macho "$project/build/"
+cd "$project"
+cd "${WORK:-$project/build}"
+if [ ! -d edk2/.git ]; then
+    git init -q edk2
+    git -C edk2 sparse-checkout set MdePkg/Include
+    git -C edk2 remote add origin https://github.com/tianocore/edk2
+    git -C edk2 fetch --filter=blob:none --depth=1 origin 09876a7a36445b4ee292264c069fb64ec8590a70
+    git -C edk2 checkout -q --detach FETCH_HEAD
+fi
+test "$(git -C edk2 rev-parse HEAD)" = 09876a7a36445b4ee292264c069fb64ec8590a70
+inc=$PWD/edk2/MdePkg/Include
+cd "$project"
+clang -target aarch64-pc-windows-msvc -ffreestanding -fshort-wchar -fno-stack-protector -O2 -I"$inc" -I"$inc/AArch64" -c loader.c -o build/loader.obj
+"$zig" lld-link /machine:arm64 /subsystem:efi_application /entry:entry /nodefaultlib /timestamp:0 /out:build/WinNeo.efi build/loader.obj
+clang -fshort-wchar -I"$inc" -I"$inc/AArch64" test.c -o build/test
+build/test
+python3 tables.py
+file build/m1n1.macho build/WinNeo.efi
+shasum -a 256 build/{m1n1.macho,WinNeo.efi,APIC.bin,GTDT.bin} >build/SHA256SUMS

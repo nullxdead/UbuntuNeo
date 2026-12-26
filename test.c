@@ -1,0 +1,42 @@
+#include "loader.c"
+#include "route.h"
+#include <IndustryStandard/Acpi65.h>
+_Static_assert(sizeof(EFI_ACPI_6_5_GIC_STRUCTURE)==82,"GICC");
+_Static_assert(sizeof(EFI_ACPI_6_5_GENERIC_TIMER_DESCRIPTION_TABLE)==104,"GTDT");
+static EFI_STATUS EFIAPI output(EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL *p, CHAR16 *str){return 0;}
+static EFI_LOADED_IMAGE_PROTOCOL img;
+static EFI_DEVICE_PATH_UTILITIES_PROTOCOL util;
+static EFI_DEVICE_PATH_PROTOCOL dp;
+static int starts;
+static EFI_STATUS result;
+static EFI_STATUS EFIAPI handle(EFI_HANDLE h, EFI_GUID *g, VOID **p){
+    *p=g==&loaded?(VOID*)&img:(VOID*)&dp;
+    return 0;
+}
+static EFI_STATUS EFIAPI locate(EFI_GUID *g,VOID *r,VOID **p){*p=&util;return 0;}
+static EFI_DEVICE_PATH_PROTOCOL *EFIAPI append(const EFI_DEVICE_PATH_PROTOCOL *p,const EFI_DEVICE_PATH_PROTOCOL *n){
+    return p==&dp && n->Length[0]==sizeof(file) ? &dp : NULL;
+}
+static EFI_STATUS EFIAPI load(BOOLEAN b,EFI_HANDLE h,EFI_DEVICE_PATH_PROTOCOL *p,VOID *buf,UINTN len,EFI_HANDLE *child){
+    *child=&img;
+    return result;
+}
+static EFI_STATUS EFIAPI start(EFI_HANDLE h,UINTN *len,CHAR16 **data){starts++;return EFI_ABORTED;}
+static EFI_STATUS EFIAPI release(VOID *p){return 0;}
+int main(void){
+    for(unsigned i=0;i<65536;i++){
+        if(neo_spi(0,1,i)!=(i==1092?64:-1) || neo_line(i)!=(i==64?1092:-1))return 1;
+    }
+    if(neo_spi(1,1,1092)!=-1 || neo_spi(0,4,1092)!=-1)return 2;
+    EFI_BOOT_SERVICES b={.HandleProtocol=handle,.LocateProtocol=locate,.LoadImage=load,.StartImage=start,.FreePool=release};
+    EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL out={.OutputString=output};
+    EFI_CONFIGURATION_TABLE t={acpi,&dp};
+    EFI_SYSTEM_TABLE s={.BootServices=&b,.ConOut=&out,.ConfigurationTable=&t};
+    util.AppendDeviceNode=append;
+    if(entry(&s,&s)!=EFI_NOT_FOUND)return 3;
+    s.NumberOfTableEntries=1;
+    result=EFI_SECURITY_VIOLATION;
+    if(entry(&s,&s)!=result || starts)return 4;
+    result=0;
+    return entry(&s,&s)!=EFI_ABORTED || starts!=1;
+}

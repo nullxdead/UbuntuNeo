@@ -1,0 +1,58 @@
+#include <Uefi.h>
+#include <Protocol/LoadedImage.h>
+#include <Protocol/DevicePathUtilities.h>
+#include <Protocol/DevicePath.h>
+#include <Guid/Acpi.h>
+
+static EFI_GUID loaded = EFI_LOADED_IMAGE_PROTOCOL_GUID;
+static EFI_GUID path = EFI_DEVICE_PATH_PROTOCOL_GUID;
+static EFI_GUID utils = EFI_DEVICE_PATH_UTILITIES_PROTOCOL_GUID;
+static EFI_GUID acpi = EFI_ACPI_20_TABLE_GUID;
+static CHAR16 name[] = L"\\EFI\\Microsoft\\Boot\\bootmgfw.efi";
+static struct {
+    EFI_DEVICE_PATH_PROTOCOL header;
+    CHAR16 text[sizeof(name)/2];
+} file = {{MEDIA_DEVICE_PATH, MEDIA_FILEPATH_DP, {sizeof(name)+4,0}},
+          L"\\EFI\\Microsoft\\Boot\\bootmgfw.efi"};
+
+static void logcode(EFI_SYSTEM_TABLE *s, CHAR16 *msg, EFI_STATUS code) {
+    CHAR16 buf[21]=L"0x0000000000000000\r\n";
+    for (int i=17;i>=2;i--,code>>=4) buf[i]=L"0123456789ABCDEF"[code&15];
+    s->ConOut->OutputString(s->ConOut,msg);
+    s->ConOut->OutputString(s->ConOut,buf);
+}
+EFI_STATUS EFIAPI entry(EFI_HANDLE self, EFI_SYSTEM_TABLE *s) {
+    EFI_BOOT_SERVICES *b=s->BootServices;
+    EFI_LOADED_IMAGE_PROTOCOL *image;
+    EFI_DEVICE_PATH_UTILITIES_PROTOCOL *u;
+    EFI_DEVICE_PATH_PROTOCOL *dev,*target;
+    EFI_HANDLE child;
+    EFI_STATUS rc;
+    if (!s->ConOut) return EFI_UNSUPPORTED;
+    logcode(s,L"WinNeo U00 UEFI revision ",s->Hdr.Revision);
+    UINTN i;
+    for(i=0;i<s->NumberOfTableEntries;i++){
+        UINT8 *p=(UINT8*)&s->ConfigurationTable[i].VendorGuid;
+        int j=0;
+        while(j<16 && p[j]==((UINT8*)&acpi)[j]) j++;
+        if(j==16 && s->ConfigurationTable[i].VendorTable) break;
+    }
+    if(i==s->NumberOfTableEntries){
+        logcode(s,L"U01 missing ACPI ",EFI_NOT_FOUND);
+        return EFI_NOT_FOUND;
+    }
+#define STEP(label,call) do {rc=(call); logcode(s,L##label,rc); if(EFI_ERROR(rc)) return rc;} while(0)
+    STEP("U02 LoadedImage ",b->HandleProtocol(self,&loaded,(VOID**)&image));
+    STEP("U03 DevicePath ",b->HandleProtocol(image->DeviceHandle,&path,(VOID**)&dev));
+    STEP("U04 Utilities ",b->LocateProtocol(&utils,NULL,(VOID**)&u));
+    target=u->AppendDeviceNode(dev,&file.header);
+    if(!target) { logcode(s,L"U05 path ",EFI_OUT_OF_RESOURCES); return EFI_OUT_OF_RESOURCES; }
+    rc=b->LoadImage(FALSE,self,target,NULL,0,&child);
+    b->FreePool(target);
+    logcode(s,L"U06 LoadImage bootmgfw ",rc);
+    if(EFI_ERROR(rc)) return rc;
+    logcode(s,L"U07 calling StartImage ",0);
+    rc=b->StartImage(child,NULL,NULL);
+    logcode(s,L"U08 StartImage returned ",rc);
+    return rc;
+}
