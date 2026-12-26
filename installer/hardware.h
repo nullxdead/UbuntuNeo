@@ -53,8 +53,24 @@ static NSString *report(NSString *dir){
     if(last.length)reason=@"Последняя зарегистрированная стадия";
     if([last hasPrefix:@"F01"])reason=@"Проверка J700 и AIC3 по Device Tree";
     if([last hasPrefix:@"U01"])reason=@"Проверка ACPI. Загрузка Windows не подтверждена.";
+    if([last hasPrefix:@"M0"]){
+        reason=@"Не пройдена проверка файлов WinPE";
+        for(NSString *line in [s componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet])
+            if([line hasPrefix:@"M0"] && ![line hasSuffix:@"0x0000000000000000"]){
+                reason=[@"Ошибка проверки — " stringByAppendingString:line];break;
+            }
+    }
     if([last hasPrefix:@"U06"])reason=@"Загрузка файла bootmgfw.efi";
     if([last hasPrefix:@"U07"])reason=@"Вызов StartImage. Запуск ядра не подтверждён.";
+    if([last hasPrefix:@"U07 calling StartImage 0x0000000000000000"]){
+        NSString *pe=[dir stringByAppendingPathComponent:@"WNPE.LOG"];
+        NSDictionary *info=[NSFileManager.defaultManager attributesOfItemAtPath:pe error:nil];
+        if([info.fileType isEqual:NSFileTypeRegular] && info.fileSize<128 &&
+           [info.fileModificationDate compare:a.fileModificationDate]!=NSOrderedAscending &&
+           [[NSString stringWithContentsOfFile:pe encoding:NSASCIIStringEncoding error:nil]
+             isEqual:@"WinNeo PE04 ARM64 MiniNT\r\n"])
+            reason=@"PE04 · Найдена отметка WinPE ARM64. Сверьте с экраном устройства. Разметка заблокирована.";
+    }
     if([last hasPrefix:@"U08"])reason=@"Boot Manager вернул управление";
     if([last hasPrefix:@"D01"])reason=@"Проверка UEFI и ACPI завершена без запуска Windows";
     return [NSString stringWithFormat:@"%@\n%@",reason,s];
