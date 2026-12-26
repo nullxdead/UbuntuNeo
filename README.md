@@ -1,5 +1,7 @@
 # WinNeo · J700AP
 
+**[v0.2.0-alpha.3 · подготовка WinPE ARM64, отчёт MiniNT, ANS и проверка Aurora](ALPHA3.md)**
+
 **[v0.2.0-alpha.2 · приложение и одноразовая проверка UEFI](ALPHA2.md)**
 
 [Ранний аппаратный протокол J700](J700.md)
