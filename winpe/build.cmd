@@ -15,7 +15,9 @@ dism /English /Get-ImageInfo /ImageFile:"%wim%" /Index:1 | findstr /i "Architect
 dism /Mount-Image /ImageFile:"%wim%" /Index:1 /MountDir:"%pe%\mount" || exit /b 7
 copy /y "%~dp0startnet.cmd" "%pe%\mount\Windows\System32\startnet.cmd" || goto discard
 dism /Unmount-Image /MountDir:"%pe%\mount" /Commit || exit /b 8
-if not exist "%boot%\bootmgfw.efi" copy /b "%pe%\media\EFI\Boot\bootaa64.efi" "%boot%\bootmgfw.efi" || exit /b 9
+if not exist "%boot%\bootmgfw.efi" (
+  copy /b "%pe%\media\EFI\Boot\bootaa64.efi" "%boot%\bootmgfw.efi" || exit /b 9
+)
 copy /b "%~dp0..\build\WinNeo.efi" "%pe%\media\WinNeo.efi" || exit /b 10
 bcdedit /store "%boot%\BCD" /enum all >"%pe%\BCD.txt" || exit /b 11
 findstr /i /l "boot.wim" "%pe%\BCD.txt" || exit /b 12
