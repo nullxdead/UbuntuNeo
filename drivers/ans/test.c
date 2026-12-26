@@ -1,0 +1,31 @@
+#include "ans.h"
+#include <assert.h>
+int main(void){
+    uint8_t id[4096]={0},cq[16]={0};
+    uint16_t status;
+    AnsRequest r;
+    AnsNamespace ns;
+    assert(!ans_identify(&r,0,0x1000) && r.sqe[40]==1 && r.sqe[0]==6);
+    assert(!ans_identify(&r,1,0x1000) && !r.sqe[40]);
+    assert(ans_identify(&r,1,0x1001)==ANS_INVALID);
+    id[1]=2;id[130]=9;
+    assert(!ans_parse_namespace(id,sizeof id,&ns) && ns.blocks==512 && ns.blockBytes==512);
+    assert(!ans_read(&r,&ns,1,63,504,8,0x10000001000ULL,4096));
+    assert(r.sqe[0]==2 && r.sqe[40]==248 && r.sqe[41]==1 && r.tcb[2]==63);
+    assert(r.sqe[48]==7 && r.tcb[4]==7 && r.tcb[29]==1 && r.sqe[29]==1);
+    assert(ans_read(&r,&ns,1,1,505,8,4096,4096)==ANS_INVALID);
+    assert(ans_read(&r,&ns,1,1,0,9,4096,8192)==ANS_INVALID);
+    assert(ans_read(&r,&ns,1,64,0,1,4096,4096)==ANS_INVALID);
+    id[130]=12;
+    assert(!ans_parse_namespace(id,sizeof id,&ns) && ns.blockBytes==4096);
+    assert(ans_read(&r,&ns,1,1,0,1,4096,512)==ANS_INVALID);
+    id[128]=1;
+    assert(ans_parse_namespace(id,sizeof id,&ns)==ANS_INVALID);
+    assert(ans_completion(cq,1,3,1,&status)==ANS_PENDING);
+    cq[14]=1;
+    assert(ans_completion(cq,1,3,1,&status)==ANS_OTHER);
+    cq[10]=1;cq[12]=3;
+    assert(!ans_completion(cq,1,3,1,&status));
+    cq[14]=5;
+    assert(ans_completion(cq,1,3,1,&status)==ANS_DEVICE_ERROR && status==2);
+}

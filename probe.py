@@ -36,3 +36,12 @@ for key,expected in [('extint-baseaddress',65536),('intmaskset-stride',0x4a00),
                      ('intmaskclear-stride',0x4a00),('extintrcfg-stride',0x4a00)]:
     if num(a,key)!=expected: raise ValueError(key)
 if (ram,end-ram,freq)!=(1<<40,8<<30,24000000): raise ValueError('J700 profile mismatch')
+
+ans=node('ans')
+for name,n,index,ref,span in [('ANS',ans,0,0x389600000,0x4000),
+                              ('NVMe',ans,9,0x3cdcc0000,0x60000),
+                              ('SART',node('sart-ans'),0,0x38dc50000,0x10000)]:
+    base,size=translate({'reg':n['reg'][index*16:(index+1)*16]})
+    print(name,'ADT',hex(base),hex(size),'DTS',hex(ref),hex(span),
+          'exact' if (base,size)==(ref,span) else 'MISMATCH - no MMIO')
+print('ANS IRQs', [x[0] for x in struct.iter_unpack('<I',ans['interrupts'])])
