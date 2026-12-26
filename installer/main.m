@@ -49,6 +49,7 @@ static NSString *stage(NSString *dir, NSString *src) {
 }
 #import "pe.h"
 #import "ram.h"
+#import "auto.h"
 int main(int argc,const char **argv){ @autoreleasepool {
     NSString *src=[NSBundle.mainBundle pathForResource:@"WinNeo" ofType:@"efi"];
     NSString *base=[NSBundle.mainBundle pathForResource:@"RamBase" ofType:@"efi"];
@@ -64,6 +65,11 @@ int main(int argc,const char **argv){ @autoreleasepool {
         puts(msg.UTF8String);
         return [msg hasPrefix:@"OK"]?0:1;
     }
+    if(argc==3&&!strcmp(argv[1],"--check-image"))return !checkKit(argv[2]);
+#ifndef main
+    extern void startWizard(void);
+    if(argc==1||(argc==2&&!strcmp(argv[1],"--auto"))){startWizard();return 0;}
+#endif
     [NSApplication sharedApplication];
     [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
     [NSApp activateIgnoringOtherApps:YES];
