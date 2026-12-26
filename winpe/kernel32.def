@@ -1,0 +1,11 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+CloseHandle
+CreateFileW
+ExitProcess
+FlushFileBuffers
+GetDriveTypeW
+GetLogicalDrives
+GetNativeSystemInfo
+ReadFile
+WriteFile

@@ -26,6 +26,7 @@ static void logcode(EFI_SYSTEM_TABLE *s, CHAR16 *msg, EFI_STATUS code) {
     s->ConOut->OutputString(s->ConOut,msg);
     s->ConOut->OutputString(s->ConOut,buf);
 }
+#include "media_efi.h"
 static EFI_STATUS choose(EFI_SYSTEM_TABLE *s) {
     if (!s->ConIn) return EFI_SUCCESS;
     s->ConOut->OutputString(s->ConOut,
@@ -94,6 +95,7 @@ static EFI_STATUS run(EFI_HANDLE self, EFI_SYSTEM_TABLE *s) {
     }
     if(probeOnly){logcode(s,L"D01 probe complete ",0);return EFI_SUCCESS;}
     STEP("U02 LoadedImage ",b->HandleProtocol(self,&loaded,(VOID**)&image));
+    if(journal)STEP("M05 media ",preflight(s,image->DeviceHandle));
     STEP("U03 DevicePath ",b->HandleProtocol(image->DeviceHandle,&path,(VOID**)&dev));
     STEP("U04 Utilities ",b->LocateProtocol(&utils,NULL,(VOID**)&u));
     target=u->AppendDeviceNode(dev,&file.header);

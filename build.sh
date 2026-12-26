@@ -65,3 +65,15 @@ clang -fshort-wchar -I"$inc" -I"$inc/AArch64" map_test.c -o build/map_test
 build/map_test
 clang -fshort-wchar -I"$inc" -I"$inc/AArch64" trace_test.c -o build/trace_test
 build/trace_test
+clang -target aarch64-pc-windows-msvc -ffreestanding -fno-stack-protector -O2 -Wall -Werror -c drivers/ans/ans.c -o build/WinNeoAns.obj
+clang -O2 -Wall -Werror drivers/ans/{ans,test}.c -o build/ans-test
+build/ans-test
+shasum -a 256 build/WinNeoAns.obj >>build/SHA256SUMS
+for dll in kernel32 advapi32; do
+    "$zig" dlltool -m arm64 -d "winpe/$dll.def" -l "build/$dll.lib"
+done
+clang -target aarch64-windows-gnu -isystem "$(dirname "$zig")/lib/libc/include/any-windows-any" -ffreestanding -fshort-wchar -fno-stack-protector -O2 -c winpe/arrival.c -o build/arrival.obj
+"$zig" lld-link /machine:arm64 /subsystem:console /entry:mainCRTStartup /nodefaultlib /timestamp:0 /out:build/WinNeoArrival.exe build/arrival.obj build/kernel32.lib build/advapi32.lib
+clang -Wall -Werror winpe/test.c -o build/arrival-test
+build/arrival-test
+shasum -a 256 build/WinNeoArrival.exe >>build/SHA256SUMS
