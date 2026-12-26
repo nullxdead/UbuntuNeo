@@ -1,0 +1,152 @@
+diff --git a/src/aic.c b/src/aic.c
+index e4eeaa6..19af6c4 100644
+--- a/src/aic.c
++++ b/src/aic.c
+@@ -57,6 +57,7 @@ static int aic23_init(int version, int node)
+         ret = ADT_GETPROP(adt, node, "cap0-offset", &cap0_offset);
+         if (ret < 0) {
+             printf("AIC: failed to get property cap0-offset\n");
++            return -1;
+         }
+     }
+     u32 cap0 = read32(aic->base + cap0_offset);
+@@ -68,6 +69,7 @@ static int aic23_init(int version, int node)
+         ret = ADT_GETPROP(adt, node, "maxnumirq-offset", &maxnumirq_offset);
+         if (ret < 0) {
+             printf("AIC: failed to get property maxnumirq-offset\n");
++            return -1;
+         }
+     }
+ 
+diff --git a/src/hv_exc.c b/src/hv_exc.c
+index e82b14b..500caea 100644
+--- a/src/hv_exc.c
++++ b/src/hv_exc.c
+@@ -10,6 +10,7 @@
+ #include "uartproxy.h"
+ #include "hv_vgic.h"
+ #include "aic.h"
++#include "route.h"
+ #include "aic_regs.h"
+ #include "adt.h"
+ 
+@@ -1222,7 +1223,7 @@ void hv_exc_irq(struct exc_info *ctx)
+     u64 misr = mrs(ICH_MISR_EL2);
+     u64 eisr = mrs(ICH_EISR_EL2);
+ 
+-    if(irq == 0 || type == 0){//maintenance IRQ?
++    if(type == 0){//maintenance IRQ?
+         if(misr != 0 && eisr != 0){
+             for(int lr = 0; lr < 8; lr++){
+                 if(eisr & BIT(lr)){
+@@ -1230,7 +1231,7 @@ void hv_exc_irq(struct exc_info *ctx)
+                     u64 intd = (lr_val >> ICH_LR_VIRTUAL_SHIFT) & ICH_LR_VIRTUAL_MASK;
+                     hv_vgic3_write_lr(lr, 0);
+                     if(intd > 31)
+-                        aic_set_mask(intd, false);//TODO: check distributor
++                        neo_eoi(intd);
+                 }
+             }
+         }
+@@ -1277,6 +1278,11 @@ void hv_exc_irq(struct exc_info *ctx)
+         return;
+     }
+ 
++    irq = neo_spi(FIELD_GET(AIC_EVENT_DIE, reason), type, irq);
++    if (irq < 0) {
++        printf("WinNeo E02: unrouted AIC event %x\n", reason);
++        return;
++    }
+     if(hv_vgic3_get_free_lr() != -1){
+         hv_vgic3_inject_irq(
+             irq,                         //vintid
+diff --git a/src/hv_vgic.c b/src/hv_vgic.c
+index 3d875bf..2a40c76 100644
+--- a/src/hv_vgic.c
++++ b/src/hv_vgic.c
+@@ -30,6 +30,7 @@
+ #include "usb.h"
+ #include "utils.h"
+ #include "aic.h"
++#include "route.h"
+ #include "malloc.h"
+ #include "heapblock.h"
+ #include "smp.h"
+@@ -93,6 +94,13 @@
+ 
+ 
+ vgicv3_dist *distributor;
++
++void neo_eoi(u32 id)
++{
++    int line = neo_line(id);
++    if (line >= 0 && (distributor->gicd_interrupt_set_enable_regs[id / 32] & BIT(id % 32)))
++        aic_set_mask(line, false);
++}
+ vgicv3_vcpu_redist *redistributors;
+ vgicv3_its *interrupt_translation_service;
+ static u64 dist_base, redist_base, its_base;
+@@ -398,7 +406,9 @@ static bool handle_vgic_dist_access(struct exc_info *ctx, u64 addr, u64 *val, bo
+                     value_ic_enabler |= BIT(i);      
+                     irq_num = (32 * reg_num) + i;
+ 
+-                    aic_set_mask(irq_num, false);
++                    int line = neo_line(irq_num);
++                    if (line >= 0)
++                        aic_set_mask(line, false);
+                     vgic_log("HV vGIC DEBUG [Info] [AIC]: unmasking irq %d\n", irq_num);
+                 }
+             }
+@@ -437,7 +447,9 @@ static bool handle_vgic_dist_access(struct exc_info *ctx, u64 addr, u64 *val, bo
+                     value_ic_enabler &= ~BIT(i);      
+                     irq_num = (32 * reg_num) + i;
+ 
+-                    aic_set_mask(irq_num, false);
++                    int line = neo_line(irq_num);
++                    if (line >= 0)
++                        aic_set_mask(line, true);
+                     vgic_log("HV vGIC DEBUG [Info] [AIC]: masking irq %d\n", irq_num);
+                 }
+             }
+@@ -1805,6 +1817,13 @@ void hv_vgicv3_init(void)
+     // so on more powerful systems we may not be using all cores.
+     //
+     switch(chip_id) {
++        case T8140:
++            dist_base = DIST_BASE_36_BIT;
++            redist_base = REDIST_BASE_36_BIT;
++            its_base = ITS_BASE_36_BIT;
++            num_cpus = 6;
++            printf("WinNeo S02: six GICR frames, SPI64 UART\n");
++            break;
+         case T8103:
+         case T8112:
+             dist_base = DIST_BASE_36_BIT;
+diff --git a/src/hv_vgic.h b/src/hv_vgic.h
+index 97130b4..25aef1d 100644
+--- a/src/hv_vgic.h
++++ b/src/hv_vgic.h
+@@ -594,6 +594,7 @@ void hv_vgicv3_init_list_registers(void);
+ 
+ int hv_vgicv3_enable_virtual_interrupts(void);
+ 
++void neo_eoi(u32 id);
+ u8 hv_vgic3_get_priority(u64 intd);
+ 
+ int hv_vgic3_get_free_lr(void);
+diff --git a/src/main.c b/src/main.c
+index d4e828c..19fc4d7 100644
+--- a/src/main.c
++++ b/src/main.c
+@@ -157,6 +157,11 @@ void m1n1_main(void)
+     mcc_init();
+     mmu_init();
+     aic_init();
++    if (chip_id != T8140 || !aic || aic->version != 3 ||
++        aic->base != 0x301000000UL || aic->regs.event != 0x40000 ||
++        aic->nr_irq <= 1092 || aic->max_irq <= 1092)
++        panic("WinNeo E01: unexpected SoC or AIC topology\n");
++    printf("WinNeo S01: T8140 AIC3 IRQs=%u\n", aic->nr_irq);
+ #endif
+     wdt_disable();
+ #ifndef BRINGUP
