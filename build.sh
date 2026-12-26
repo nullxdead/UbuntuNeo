@@ -50,6 +50,8 @@ inc=$PWD/edk2/MdePkg/Include
 cd "$project"
 clang -target aarch64-pc-windows-msvc -ffreestanding -fshort-wchar -fno-stack-protector -O2 -I"$inc" -I"$inc/AArch64" -c loader.c -o build/loader.obj
 "$zig" lld-link /machine:arm64 /subsystem:efi_application /entry:entry /nodefaultlib /timestamp:0 /out:build/WinNeo.efi build/loader.obj
+clang -DWINNEO_PROBE -target aarch64-pc-windows-msvc -ffreestanding -fshort-wchar -fno-stack-protector -O2 -I"$inc" -I"$inc/AArch64" -c loader.c -o build/probe.obj
+"$zig" lld-link /machine:arm64 /subsystem:efi_application /entry:entry /nodefaultlib /timestamp:0 /out:build/Probe.efi build/probe.obj
 python3 tables.py
 clang -fshort-wchar -I"$inc" -I"$inc/AArch64" test.c -o build/test
 build/test
@@ -57,4 +59,9 @@ file build/m1n1.macho build/WinNeo.efi
 clang -target aarch64-pc-windows-msvc -ffreestanding -fshort-wchar -fno-stack-protector -O2 -I"$inc" -I"$inc/AArch64" -c firmware.c -o build/WinNeoAcpi.obj
 clang -fshort-wchar -I"$inc" -I"$inc/AArch64" firmware_test.c -o build/firmware_test
 build/firmware_test
-shasum -a 256 build/{m1n1.macho,WinNeo.efi,APIC.bin,GTDT.bin,FACP.bin,DSDT.aml,WinNeoAcpi.obj} >build/SHA256SUMS
+shasum -a 256 build/{m1n1.macho,WinNeo.efi,Probe.efi,APIC.bin,GTDT.bin,FACP.bin,DSDT.aml,WinNeoAcpi.obj} >build/SHA256SUMS
+python3 tree_test.py
+clang -fshort-wchar -I"$inc" -I"$inc/AArch64" map_test.c -o build/map_test
+build/map_test
+clang -fshort-wchar -I"$inc" -I"$inc/AArch64" trace_test.c -o build/trace_test
+build/trace_test

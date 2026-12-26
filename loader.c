@@ -16,9 +16,13 @@ static struct {
 } file = {{MEDIA_DEVICE_PATH, MEDIA_FILEPATH_DP, {sizeof(name)+4,0}},
           L"\\EFI\\Microsoft\\Boot\\bootmgfw.efi"};
 
+#include "trace.h"
+#include "xsdt.h"
+#include "fdt.h"
 static void logcode(EFI_SYSTEM_TABLE *s, CHAR16 *msg, EFI_STATUS code) {
     CHAR16 buf[21]=L"0x0000000000000000\r\n";
     for (int i=17;i>=2;i--,code>>=4) buf[i]=L"0123456789ABCDEF"[code&15];
+    record(msg,buf);
     s->ConOut->OutputString(s->ConOut,msg);
     s->ConOut->OutputString(s->ConOut,buf);
 }
@@ -43,7 +47,7 @@ static EFI_STATUS choose(EFI_SYSTEM_TABLE *s) {
     return EFI_SUCCESS;
 }
 
-EFI_STATUS EFIAPI entry(EFI_HANDLE self, EFI_SYSTEM_TABLE *s) {
+static EFI_STATUS run(EFI_HANDLE self, EFI_SYSTEM_TABLE *s) {
     EFI_BOOT_SERVICES *b=s->BootServices;
     EFI_LOADED_IMAGE_PROTOCOL *image;
     EFI_DEVICE_PATH_UTILITIES_PROTOCOL *u;
@@ -52,8 +56,21 @@ EFI_STATUS EFIAPI entry(EFI_HANDLE self, EFI_SYSTEM_TABLE *s) {
     EFI_STATUS rc;
     if (!s->ConOut) return EFI_UNSUPPORTED;
     logcode(s,L"WinNeo U00 UEFI revision ",s->Hdr.Revision);
-    rc=choose(s);
+    UINT64 hz;
+    asm volatile("mrs %0, cntfrq_el0" : "=r"(hz));
+    logcode(s,L"T01 CNTFRQ ",hz);
+    rc=probeOnly?EFI_SUCCESS:choose(s);
     if (EFI_ERROR(rc)) return rc;
+    for(UINTN f=0;f<s->NumberOfTableEntries;f++){
+        UINT8 *p=(UINT8*)&s->ConfigurationTable[f].VendorGuid;
+        UINTN j=0;
+        while(j<16 && p[j]==((UINT8*)&fdtGuid)[j])j++;
+        if(j==16){
+            EFI_STATUS dt=check_tree(s->ConfigurationTable[f].VendorTable,16*1024*1024);
+            logcode(s,L"F01 J700 AIC3 Device Tree ",dt);
+            if(EFI_ERROR(dt))return dt;
+        }
+    }
     UINTN i;
     for(i=0;i<s->NumberOfTableEntries;i++){
         UINT8 *p=(UINT8*)&s->ConfigurationTable[i].VendorGuid;
@@ -67,8 +84,15 @@ EFI_STATUS EFIAPI entry(EFI_HANDLE self, EFI_SYSTEM_TABLE *s) {
     }
 #define STEP(label,call) do {rc=(call); logcode(s,L##label,rc); if(EFI_ERROR(rc)) return rc;} while(0)
     EFI_ACPI_SDT_PROTOCOL *sdt;
-    STEP("U01a ACPI SDT ",b->LocateProtocol(&sdtGuid,NULL,(VOID**)&sdt));
-    STEP("U01b MADT GTDT FADT DSDT ",audit(sdt));
+    rc=b->LocateProtocol(&sdtGuid,NULL,(VOID**)&sdt);
+    if(rc==EFI_NOT_FOUND){
+        STEP("U01x XSDT memory map ",via_map(b,s->ConfigurationTable[i].VendorTable));
+    } else {
+        logcode(s,L"U01a ACPI SDT ",rc);
+        if(EFI_ERROR(rc))return rc;
+        STEP("U01b MADT GTDT FADT DSDT ",audit(sdt));
+    }
+    if(probeOnly){logcode(s,L"D01 probe complete ",0);return EFI_SUCCESS;}
     STEP("U02 LoadedImage ",b->HandleProtocol(self,&loaded,(VOID**)&image));
     STEP("U03 DevicePath ",b->HandleProtocol(image->DeviceHandle,&path,(VOID**)&dev));
     STEP("U04 Utilities ",b->LocateProtocol(&utils,NULL,(VOID**)&u));
@@ -81,5 +105,19 @@ EFI_STATUS EFIAPI entry(EFI_HANDLE self, EFI_SYSTEM_TABLE *s) {
     logcode(s,L"U07 calling StartImage ",0);
     rc=b->StartImage(child,NULL,NULL);
     logcode(s,L"U08 StartImage returned ",rc);
+    return rc;
+}
+
+EFI_STATUS EFIAPI entry(EFI_HANDLE self, EFI_SYSTEM_TABLE *s){
+    probeOnly=FALSE;
+    EFI_STATUS rc=open_log(self,s->BootServices);
+#ifdef WINNEO_PROBE
+    if(EFI_ERROR(rc))return rc;
+    probeOnly=TRUE;
+#else
+    if(EFI_ERROR(rc) && rc!=EFI_NOT_FOUND)return rc;
+#endif
+    rc=run(self,s);
+    finish_log();
     return rc;
 }

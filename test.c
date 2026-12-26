@@ -10,6 +10,7 @@ static EFI_DEVICE_PATH_PROTOCOL dp;
 static int starts;
 static EFI_STATUS result;
 static EFI_STATUS EFIAPI handle(EFI_HANDLE h, EFI_GUID *g, VOID **p){
+    if(g==&fsGuid)return EFI_NOT_FOUND;
     *p=g==&loaded?(VOID*)&img:(VOID*)&dp;
     return 0;
 }
