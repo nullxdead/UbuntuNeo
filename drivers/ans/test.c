@@ -28,4 +28,27 @@ int main(void){
     assert(!ans_completion(cq,1,3,1,&status));
     cq[14]=5;
     assert(ans_completion(cq,1,3,1,&status)==ANS_DEVICE_ERROR && status==2);
+
+    AnsQueue q;
+    ans_init(&q);
+    uint8_t tag=0;
+    for(int i=1;i<64;i++){
+        assert(ans_submit_read(&q,&r,&ns,1,i,1,(uint64_t)i*4096,4096)==ANS_OK);
+        assert(r.sqe[2]==i);
+    }
+    assert(ans_submit_read(&q,&r,&ns,1,0,1,4096,4096)==ANS_PENDING);
+    cq[14]=1;
+    for(int i=63;i>=1;i--){
+        cq[12]=i;
+        assert(ans_consume(&q,cq,&tag,&status)==ANS_OK && tag==i);
+        assert(ans_consume(&q,cq,&tag,&status)==ANS_OTHER);
+    }
+    assert(!q.inflight && q.head==63);
+    assert(ans_submit_read(&q,&r,&ns,1,0,1,4096,4096)==ANS_PENDING);
+    assert(ans_retire(&q,1)==ANS_OK && ans_retire(&q,1)==ANS_INVALID);
+    assert(!ans_submit_read(&q,&r,&ns,1,0,1,4096,4096));
+    cq[14]=5;
+    assert(ans_consume(&q,cq,&tag,&status)==ANS_DEVICE_ERROR);
+    assert(!q.head && !q.phase && status==2);
+    assert(ans_consume(&q,cq,&tag,&status)==ANS_PENDING);
 }

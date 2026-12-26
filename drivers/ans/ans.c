@@ -58,3 +58,41 @@ int ans_completion(const uint8_t cqe[16],uint16_t queue,uint16_t cid,uint8_t pha
     *status=s>>1;
     return *status?ANS_DEVICE_ERROR:ANS_OK;
 }
+
+void ans_init(AnsQueue *q){
+    q->inflight=0;q->retiring=0;q->phase=1;q->head=0;
+}
+int ans_submit_read(AnsQueue *q,AnsRequest *r,const AnsNamespace *ns,uint32_t nsid,
+                    uint64_t lba,uint32_t count,uint64_t dma,uint32_t capacity){
+    if(!q)return ANS_INVALID;
+    uint64_t busy=q->inflight|q->retiring;
+    /* Admin commands reserve tag zero. Keep at least one queue slot free. */
+    for(unsigned tag=1;tag<64;tag++){
+        uint64_t bit=1ULL<<tag;
+        if(busy&bit)continue;
+        int rc=ans_read(r,ns,nsid,tag,lba,count,dma,capacity);
+        if(rc!=ANS_OK)return rc;
+        q->inflight|=bit;
+        return ANS_OK;
+    }
+    return ANS_PENDING;
+}
+int ans_consume(AnsQueue *q,const uint8_t cqe[16],uint8_t *tag,uint16_t *status){
+    if(!q||!cqe||!tag||!status||q->head>=64)return ANS_INVALID;
+    if((cqe[14]&1)!=q->phase)return ANS_PENDING;
+    unsigned cid=get(cqe+12,2);
+    if(!cid||cid>=64||!(q->inflight&(1ULL<<cid)))return ANS_OTHER;
+    int rc=ans_completion(cqe,1,cid,q->phase,status);
+    if(rc!=ANS_OK && rc!=ANS_DEVICE_ERROR)return rc;
+    *tag=cid;
+    q->inflight&=~(1ULL<<cid);
+    q->retiring|=1ULL<<cid;
+    if(++q->head==64){q->phase^=1;q->head=0;}
+    return rc;
+}
+/* Call only after NVMMU invalidation and hardware CQ-head update succeed. */
+int ans_retire(AnsQueue *q,uint8_t tag){
+    if(!q||!tag||tag>=64||!(q->retiring&(1ULL<<tag)))return ANS_INVALID;
+    q->retiring&=~(1ULL<<tag);
+    return ANS_OK;
+}
