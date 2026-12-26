@@ -6,7 +6,7 @@
 static int diskRead(void *ctx,WnOffset off,void *buf,unsigned n){
     return pread(*(int*)ctx,buf,n,off)==n;
 }
-static NSString *stage(NSString *dir, NSString *src) {
+static NSString *validateMedia(NSString *dir) {
     NSFileManager *fm=NSFileManager.defaultManager;
     NSArray *paths=@[@"sources/boot.wim",@"Boot/boot.sdi",@"EFI/Microsoft/Boot/BCD",@"EFI/Microsoft/Boot/bootmgfw.efi"];
     unsigned char buf[65536];
@@ -20,6 +20,12 @@ static NSString *stage(NSString *dir, NSString *src) {
         close(fd);
         if(!ok)return [@"Не пройдена проверка ARM64 WinPE ADK — " stringByAppendingString:paths[i]];
     }
+    return nil;
+}
+static NSString *stage(NSString *dir, NSString *src) {
+    NSFileManager *fm=NSFileManager.defaultManager;
+    NSString *problem=validateMedia(dir);
+    if(problem)return problem;
     NSString *log=[dir stringByAppendingPathComponent:@"WNTEST.LOG"];
     if([fm fileExistsAtPath:log])return @"Сохраните и переместите прежний WNTEST.LOG перед повторным тестом.";
     if([fm fileExistsAtPath:[dir stringByAppendingPathComponent:@"WNPE.LOG"]])return @"Переместите предыдущий WNPE.LOG в архив.";
@@ -42,8 +48,14 @@ static NSString *stage(NSString *dir, NSString *src) {
     return backup ? [@"OK · Резервная копия " stringByAppendingString:backup] : @"OK · WinNeo.efi скопирован и проверен";
 }
 #import "pe.h"
+#import "ram.h"
 int main(int argc,const char **argv){ @autoreleasepool {
     NSString *src=[NSBundle.mainBundle pathForResource:@"WinNeo" ofType:@"efi"];
+    NSString *base=[NSBundle.mainBundle pathForResource:@"RamBase" ofType:@"efi"];
+    if(argc==4 && (!strcmp(argv[1],"--ram")||!strcmp(argv[1],"--raw"))){
+        NSString *status=buildRam(@(argv[2]),@(argv[3]),base,src,!strcmp(argv[1],"--raw"));
+        puts(status.UTF8String);return ![status hasPrefix:@"OK"];
+    }
     if(argc==2 && !strcmp(argv[1],"--plan")){puts(migrationPlan().UTF8String);return 0;}
     if(argc==2 && !strcmp(argv[1],"--hardware")){puts(hardware().UTF8String);return 0;}
     if(argc==3 && !strcmp(argv[1],"--report")){puts(report(@(argv[2])).UTF8String);return 0;}
@@ -63,10 +75,10 @@ int main(int argc,const char **argv){ @autoreleasepool {
     NSError *err=nil;
     BOOL saved=[NSFileManager.defaultManager createDirectoryAtURL:logs withIntermediateDirectories:YES attributes:nil error:&err] &&
         [profile writeToURL:[logs URLByAppendingPathComponent:@"hardware.txt"] atomically:YES encoding:NSUTF8StringEncoding error:&err];
-    a.informativeText=[profile stringByAppendingString:saved?@"\n\nТест USB требует отдельного внешнего FAT и уже работающей UEFI. Автоперезагрузки нет.":err.localizedDescription];
+    a.informativeText=[profile stringByAppendingString:saved?@"\n\nДля RAM EFI выберите отдельную папку media и каталог сохранения. В образ войдёт всё содержимое media. Нужна совместимая UEFI. Перезагрузки нет.":err.localizedDescription];
     NSPopUpButton *ops=[[NSPopUpButton alloc] initWithFrame:NSMakeRect(0,0,390,32) pullsDown:NO];
-    [ops addItemsWithTitles:@[@"Подготовить тест USB…",@"Прочитать журнал…",@"Удалить тест с USB…",@"Папка WinPE…",@"Замена Aurora · проверка…",@"Тест внешнего FAT…",@"WinPE на внешний USB…"]];
-    [ops selectItemAtIndex:4];
+    [ops addItemsWithTitles:@[@"Подготовить тест USB…",@"Прочитать журнал…",@"Удалить тест с USB…",@"Папка WinPE…",@"Замена Aurora · проверка…",@"Тест внешнего FAT…",@"WinPE на внешний USB…",@"Собрать WinPE в RAM EFI…",@"Образ FAT32 для U-Boot…"]];
+    [ops selectItemAtIndex:7];
     a.accessoryView=ops;
     [a addButtonWithTitle:@"Далее"];
     [a addButtonWithTitle:@"Закрыть"];
@@ -82,9 +94,9 @@ int main(int argc,const char **argv){ @autoreleasepool {
         [plan runModal];
         return 0;
     }
-    if(action<0||action>=7)return 0;
+    if(action<0||action>=9)return 0;
     NSString *source=nil;
-    if(action==6){
+    if(action>=6){
         NSOpenPanel *pick=[NSOpenPanel openPanel];
         pick.canChooseDirectories=YES;pick.canChooseFiles=NO;
         pick.prompt=@"Выбрать папку media";
@@ -93,15 +105,15 @@ int main(int argc,const char **argv){ @autoreleasepool {
     }
     NSOpenPanel *panel=[NSOpenPanel openPanel];
     panel.canChooseDirectories=YES;panel.canChooseFiles=NO;
-    panel.prompt=@[@"Записать тестовые файлы",@"Проверить журнал",@"Удалить Probe.efi",@"Добавить WinNeo.efi",@"",@"Записать и сверить 8 МиБ",@"Скопировать WinPE на FAT"][action];
+    panel.prompt=@[@"Записать тестовые файлы",@"Проверить журнал",@"Удалить Probe.efi",@"Добавить WinNeo.efi",@"",@"Записать и сверить 8 МиБ",@"Скопировать WinPE на FAT",@"Сохранить WinNeoRAM.efi в папку",@"Сохранить WinNeo.img в папку"][action];
     if([panel runModal]!=NSModalResponseOK)return 0;
     NSString *dir=panel.URL.path;
     NSString *result;
     if(action==1)result=report(dir);
     else if(action==3)result=stage(dir,src);
-    else if(!external(panel.URL))result=@"Выберите корень внешнего FAT-тома. Внутренние диски исключены.";
+    else if(action<7&&!external(panel.URL))result=@"Выберите корень внешнего FAT-тома. Внутренние диски исключены.";
     else if(action==5)result=mediaTest(dir);
-    else if(action==6){
+    else if(action>=6){
         NSAlert *busy=[NSAlert new];
         busy.messageText=@"Копирование и проверка файлов WinPE…";
         busy.informativeText=@"Не извлекайте внешний носитель до завершения сверки.";
@@ -113,7 +125,7 @@ int main(int argc,const char **argv){ @autoreleasepool {
         __block NSString *status=nil;
         dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^{
             @autoreleasepool {
-                NSString *copied=copyPE(source,dir,src);
+                NSString *copied=action>=7?buildRam(source,[dir stringByAppendingPathComponent:action==7?@"WinNeoRAM.efi":@"WinNeo.img"],base,src,action==8):copyPE(source,dir,src);
                 dispatch_async(dispatch_get_main_queue(),^{
                     status=copied;
                     [NSApp stopModal];

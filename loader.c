@@ -27,6 +27,9 @@ static void logcode(EFI_SYSTEM_TABLE *s, CHAR16 *msg, EFI_STATUS code) {
     s->ConOut->OutputString(s->ConOut,buf);
 }
 #include "media_efi.h"
+#ifdef WINNEO_RAM
+#include "ram.h"
+#endif
 static EFI_STATUS choose(EFI_SYSTEM_TABLE *s) {
     if (!s->ConIn) return EFI_SUCCESS;
     s->ConOut->OutputString(s->ConOut,
@@ -96,7 +99,12 @@ static EFI_STATUS run(EFI_HANDLE self, EFI_SYSTEM_TABLE *s) {
     if(probeOnly){logcode(s,L"D01 probe complete ",0);return EFI_SUCCESS;}
     STEP("U02 LoadedImage ",b->HandleProtocol(self,&loaded,(VOID**)&image));
     if(journal)STEP("M05 media ",preflight(s,image->DeviceHandle));
-    STEP("U03 DevicePath ",b->HandleProtocol(image->DeviceHandle,&path,(VOID**)&dev));
+    EFI_HANDLE volume=image->DeviceHandle;
+#ifdef WINNEO_RAM
+    if(!ramVolume)return EFI_NO_MEDIA;
+    volume=ramVolume;
+#endif
+    STEP("U03 DevicePath ",b->HandleProtocol(volume,&path,(VOID**)&dev));
     STEP("U04 Utilities ",b->LocateProtocol(&utils,NULL,(VOID**)&u));
     target=u->AppendDeviceNode(dev,&file.header);
     if(!target) { logcode(s,L"U05 path ",EFI_OUT_OF_RESOURCES); return EFI_OUT_OF_RESOURCES; }
@@ -111,6 +119,9 @@ static EFI_STATUS run(EFI_HANDLE self, EFI_SYSTEM_TABLE *s) {
 }
 
 EFI_STATUS EFIAPI entry(EFI_HANDLE self, EFI_SYSTEM_TABLE *s){
+#ifdef WINNEO_RAM
+    return ram_start(self,s);
+#else
     probeOnly=FALSE;
     EFI_STATUS rc=open_log(self,s->BootServices);
 #ifdef WINNEO_PROBE
@@ -122,4 +133,5 @@ EFI_STATUS EFIAPI entry(EFI_HANDLE self, EFI_SYSTEM_TABLE *s){
     rc=run(self,s);
     finish_log();
     return rc;
+#endif
 }

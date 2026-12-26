@@ -3,7 +3,7 @@ set -eu
 cd "$(dirname "$0")/.."
 app="build/WinNeo Installer.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-cp build/Probe.efi build/WinNeo.efi "$app/Contents/Resources/"
+cp build/RamBase.efi build/Probe.efi build/WinNeo.efi "$app/Contents/Resources/"
 cat > "$app/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
@@ -12,7 +12,7 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <key>CFBundleName</key><string>WinNeo Installer</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>0.2.0</string>
-<key>CFBundleVersion</key><string>4</string>
+<key>CFBundleVersion</key><string>5</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 </dict></plist>
 PLIST

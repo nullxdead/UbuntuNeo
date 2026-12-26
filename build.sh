@@ -77,3 +77,9 @@ clang -target aarch64-windows-gnu -isystem "$(dirname "$zig")/lib/libc/include/a
 clang -Wall -Werror winpe/test.c -o build/arrival-test
 build/arrival-test
 shasum -a 256 build/WinNeoArrival.exe >>build/SHA256SUMS
+
+clang -DWINNEO_RAM -target aarch64-pc-windows-msvc -ffreestanding -fshort-wchar -fno-stack-protector -O2 -I"$inc" -I"$inc/AArch64" -c loader.c -o build/ram.obj
+"$zig" lld-link /machine:arm64 /subsystem:efi_application /entry:entry /nodefaultlib /timestamp:0 /out:build/RamBase.efi build/ram.obj
+clang -fshort-wchar -I"$inc" -I"$inc/AArch64" ram_test.c -o build/ram-test
+build/ram-test
+shasum -a 256 build/RamBase.efi >>build/SHA256SUMS

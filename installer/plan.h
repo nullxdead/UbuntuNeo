@@ -45,5 +45,5 @@ static NSString *migrationPlan(void){
         if(i==4)start=off;
         end=off+length;
     }
-    return [NSString stringWithFormat:@"Два смежных раздела Linux · %.2f ГБ\nБайты [%llu, %llu)\n\nСохранить macOS, Recovery, Aurora APFS и EFI.\n\nДо замены нужны подтверждения\n• WinPE на этом J700\n• драйвер SSD в Windows\n• чтение и запись на отдельном носителе\n• проверенная копия macOS\n• проверенный возврат к macOS\n• ваше окончательное согласие\n\nСейчас доступна только проверка. Запись на диск не выполняется.",(end-start)/1e9,start,end];
+    return [NSString stringWithFormat:@"Два смежных раздела Linux · %.2f ГБ\nБайты [%llu, %llu)\n\nСохранить macOS, Recovery и данные. Весь диапазон Linux планируется под Windows. Заменить Aurora APFS и EFI можно только после проверки Windows.\n\nДо замены нужны подтверждения\n• WinPE на этом J700\n• драйвер SSD в Windows\n• чтение и запись на отдельном носителе\n• проверенная копия macOS\n• проверенный возврат к macOS\n• ваше окончательное согласие\n\nСейчас доступна только проверка. Запись на диск не выполняется.",(end-start)/1e9,start,end];
 }
