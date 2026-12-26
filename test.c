@@ -23,6 +23,14 @@ static EFI_STATUS EFIAPI load(BOOLEAN b,EFI_HANDLE h,EFI_DEVICE_PATH_PROTOCOL *p
 }
 static EFI_STATUS EFIAPI start(EFI_HANDLE h,UINTN *len,CHAR16 **data){starts++;return EFI_ABORTED;}
 static EFI_STATUS EFIAPI release(VOID *p){return 0;}
+static int mode, delays;
+static EFI_STATUS EFIAPI readkey(EFI_SIMPLE_TEXT_INPUT_PROTOCOL *p, EFI_INPUT_KEY *k){
+    if (!mode) return EFI_NOT_READY;
+    k->ScanCode=mode==1?SCAN_ESC:0;
+    k->UnicodeChar=mode==2?CHAR_CARRIAGE_RETURN:0;
+    return 0;
+}
+static EFI_STATUS EFIAPI stall(UINTN us){delays++;return 0;}
 int main(void){
     for(unsigned i=0;i<65536;i++){
         if(neo_spi(0,1,i)!=(i==1092?64:-1) || neo_line(i)!=(i==64?1092:-1))return 1;
@@ -37,6 +45,14 @@ int main(void){
     s.NumberOfTableEntries=1;
     result=EFI_SECURITY_VIOLATION;
     if(entry(&s,&s)!=result || starts)return 4;
+    EFI_SIMPLE_TEXT_INPUT_PROTOCOL in={.ReadKeyStroke=readkey};
+    s.ConIn=&in;
+    b.Stall=stall;
+    mode=1;
+    if(entry(&s,&s)!=EFI_ABORTED || starts || delays)return 5;
+    mode=0;
+    if(entry(&s,&s)!=result || delays!=100 || starts)return 6;
+    mode=2;
     result=0;
     return entry(&s,&s)!=EFI_ABORTED || starts!=1;
 }

@@ -21,6 +21,27 @@ static void logcode(EFI_SYSTEM_TABLE *s, CHAR16 *msg, EFI_STATUS code) {
     s->ConOut->OutputString(s->ConOut,msg);
     s->ConOut->OutputString(s->ConOut,buf);
 }
+static EFI_STATUS choose(EFI_SYSTEM_TABLE *s) {
+    if (!s->ConIn) return EFI_SUCCESS;
+    s->ConOut->OutputString(s->ConOut,
+        L"WinNeo ARM64 Boot Manager\r\n"
+        L"Enter: Windows PE via Microsoft Boot Manager (default in 5s)\r\n"
+        L"Esc: return to firmware\r\n");
+    for (UINTN i=0;i<100;i++) {
+        EFI_INPUT_KEY key;
+        EFI_STATUS rc=s->ConIn->ReadKeyStroke(s->ConIn,&key);
+        if (rc==EFI_SUCCESS) {
+            if (key.ScanCode==SCAN_ESC) return EFI_ABORTED;
+            if (key.UnicodeChar==CHAR_CARRIAGE_RETURN) return EFI_SUCCESS;
+        } else if (rc!=EFI_NOT_READY) {
+            logcode(s,L"Input unavailable, continuing ",rc);
+            break;
+        }
+        s->BootServices->Stall(50000);
+    }
+    return EFI_SUCCESS;
+}
+
 EFI_STATUS EFIAPI entry(EFI_HANDLE self, EFI_SYSTEM_TABLE *s) {
     EFI_BOOT_SERVICES *b=s->BootServices;
     EFI_LOADED_IMAGE_PROTOCOL *image;
@@ -30,6 +51,8 @@ EFI_STATUS EFIAPI entry(EFI_HANDLE self, EFI_SYSTEM_TABLE *s) {
     EFI_STATUS rc;
     if (!s->ConOut) return EFI_UNSUPPORTED;
     logcode(s,L"WinNeo U00 UEFI revision ",s->Hdr.Revision);
+    rc=choose(s);
+    if (EFI_ERROR(rc)) return rc;
     UINTN i;
     for(i=0;i<s->NumberOfTableEntries;i++){
         UINT8 *p=(UINT8*)&s->ConfigurationTable[i].VendorGuid;
