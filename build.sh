@@ -83,3 +83,5 @@ clang -DWINNEO_RAM -target aarch64-pc-windows-msvc -ffreestanding -fshort-wchar 
 clang -fshort-wchar -I"$inc" -I"$inc/AArch64" ram_test.c -o build/ram-test
 build/ram-test
 shasum -a 256 build/RamBase.efi >>build/SHA256SUMS
+clang -fshort-wchar -I"$inc" -I"$inc/AArch64" media_test.c -o build/media-test
+if [ -n "${WINNEO_MEDIA:-}" ]; then build/media-test "$WINNEO_MEDIA"; fi
