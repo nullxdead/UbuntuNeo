@@ -47,3 +47,15 @@ E00 означает ошибку SoC/MCC, E01 — несоответствие 
 ## Исходники
 
 Ревизии m1n1_windows, m1n1 и edk2 зафиксированы в build.sh. Для анализа использованы [Linux DTS T8140](https://github.com/AsahiLinux/linux/blob/8488d50bbc52ada419f972adb8625a20d0d096a5/arch/arm64/boot/dts/apple/t8140.dtsi), [плата J700](https://github.com/AsahiLinux/linux/blob/8488d50bbc52ada419f972adb8625a20d0d096a5/arch/arm64/boot/dts/apple/t8140-j700.dts), [драйвер AIC](https://github.com/AsahiLinux/linux/blob/8488d50bbc52ada419f972adb8625a20d0d096a5/drivers/irqchip/irq-apple-aic.c) и [NT-for-ASi Mu](https://github.com/NT-for-ASi/apple_silicon_platforms_mu/tree/861dcc4/Silicon/Apple). В проверенном Mu найдены статические MADT T810X и T602X, готового J700 не найдено.
+
+## Сборка диагностической Windows PE ARM64
+
+В macOS выполните build.sh. На Windows перенесите каталог winpe и build/WinNeo.efi с сохранением структуры. Установите [Windows ADK с Deployment Tools и соответствующее дополнение WinPE](https://learn.microsoft.com/windows-hardware/get-started/adk-install) с поддержкой ARM64. В Deployment and Imaging Tools Environment от администратора из корня проекта запустите
+
+```bat
+winpe\build.cmd
+```
+
+Используйте новый рабочий каталог. Код 2 означает существующий результат, 3–5 — отсутствие EFI или инструментов либо сбой copype, 6–8 и 15 — проблема с WIM, 9–13 — файлы EFI или BCD, 14 — ошибка создания ISO. При ошибке размонтирования проверьте dism /Get-MountedImageInfo перед повтором.
+
+Сценарий работает с копией WinPE, сохраняет штатный BOOTAA64.EFI, проверяет BCD в каталоге носителя и создаёт build/WinNeo-arm64.iso. Для отдельного теста из UEFI Shell запускается WinNeo.efi в корне доступного тома media. Он не подписан. ISO по умолчанию использует загрузчик Microsoft. В RAM-диске X:\WinNeo.log должны появиться PE01 ARM64 и PE03 с кодом wpeinit. Журнал пропадает после перезагрузки. PE02 выводится до инициализации устройств. Сценарий не устанавливает Windows и не размечает диски. Сборка ADK пока не проверена. Для Neo по-прежнему нужна прошивка с доступом к файлам носителя.
