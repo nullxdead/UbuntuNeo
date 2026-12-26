@@ -1,0 +1,19 @@
+name: J700 Linux
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  kernel:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y gcc-aarch64-linux-gnu flex bison libssl-dev libelf-dev bc
+      - run: bash kernel.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-j700
+          path: |
+            build/Image
+            build/t8140-j700.dtb
+            build/kernel.config

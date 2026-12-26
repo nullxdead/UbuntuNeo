@@ -1,0 +1,10 @@
+build/
+
+*.wim
+*.iso
+*.sdi
+*.efi
+*.esd
+*.vhd*
+*.swm
+.DS_Store
