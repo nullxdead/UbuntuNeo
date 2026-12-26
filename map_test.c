@@ -33,6 +33,12 @@ int main(void){
     put(tFACP+140,(UINTN)tDSDT,8);
     fix(tFACP,sizeof tFACP,9);fix(x,60,9);
     if(inspect(&map,r)!=EFI_SUCCESS)return 1;
+    tAPIC[45]=0;fix(tAPIC,sizeof tAPIC,9);
+    if(inspect(&map,r)!=EFI_UNSUPPORTED)return 20;
+    tAPIC[45]=82;fix(tAPIC,sizeof tAPIC,9);
+    tGTDT[64]=17;fix(tGTDT,sizeof tGTDT,9);
+    if(inspect(&map,r)!=EFI_UNSUPPORTED)return 21;
+    tGTDT[64]=18;fix(tGTDT,sizeof tGTDT,9);
     tGTDT[9]^=1;
     if(inspect(&map,r)!=EFI_CRC_ERROR)return 2;
     tGTDT[9]^=1;

@@ -1,3 +1,4 @@
+#include "topology.h"
 /* Firmware-only fallback when EFI_ACPI_SDT_PROTOCOL is not exported.
  * Restrict physical pointers to ACPI descriptors prior to ExitBootServices. */
 typedef struct {UINT8 *map;UINTN size,stride;} NeoMap;
@@ -46,6 +47,7 @@ static EFI_STATUS inspect(NeoMap *m,const UINT8 *r){
         UINTN n=little(p+4,4);
         if((seen&flag)||n<min||n>0x1000000||!covered(m,(UINTN)p,n))return EFI_COMPROMISED_DATA;
         if(!checksum(p,n))return EFI_CRC_ERROR;
+        if(!topology(p,n))return EFI_UNSUPPORTED;
         if(flag==4){
             const UINT8 *d=(VOID*)(UINTN)little(p+140,8);
             if(!covered(m,(UINTN)d,36)||little(d,4)!=SIGNATURE_32('D','S','D','T'))

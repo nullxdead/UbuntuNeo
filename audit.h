@@ -1,3 +1,4 @@
+#include "topology.h"
 #include <Protocol/AcpiSystemDescriptionTable.h>
 static EFI_GUID sdtGuid=EFI_ACPI_SDT_PROTOCOL_GUID;
 
@@ -30,6 +31,7 @@ static EFI_STATUS audit(EFI_ACPI_SDT_PROTOCOL *sdt)
         UINT8 sum=0;
         for(UINT32 j=0;j<h->Length;j++)sum+=p[j];
         if(sum)return EFI_CRC_ERROR;
+        if(!topology(p,h->Length))return EFI_UNSUPPORTED;
         if(flag==8)
             for(unsigned j=0;j<8;j++)xdsdt|=(UINT64)p[140+j]<<(8*j);
         seen|=flag;
